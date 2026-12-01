@@ -5,11 +5,11 @@ import { ArrowLeft, Mail, MapPin, Phone, Video } from "lucide-react";
 import { db } from "@/db";
 import { BOOKING_STATUSES, PAYMENT_STATUSES, auditLog, booking, client, service, type BookingStatus } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin";
-import { clientWhen, formatAUD, formatDateTime, formatTime, formatWeekdayDate, toLocalInput, zoneLabel } from "@/lib/format";
+import { clientWhen, formatAUD, staffWhen, formatDateTime, formatTime, formatWeekdayDate, toLocalInput, zoneLabel } from "@/lib/format";
 import { ActionForm, SubmitButton } from "../../_components/ActionForm";
 import { isZoomConfigured } from "@/lib/zoom";
 import { stripePaymentUrl } from "@/lib/payments";
-import { releaseExpiredHolds, staffName } from "@/lib/bookings";
+import { releaseExpiredHolds, staffName, staffZone } from "@/lib/bookings";
 import { listStaff } from "@/lib/staff";
 import { listAudit } from "../../_lib/queries";
 import AuditList from "../../_components/AuditList";
@@ -113,6 +113,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                 </dd>
               </div>
               <div><dt className="text-slate-500">Duration</dt><dd className="mt-1 text-slate-900">{Math.round((b.endsAt.getTime() - b.startsAt.getTime()) / 60000)} min</dd></div>
+              {b.staffId && staffWhen({ startsAt: b.startsAt, staffTimezone: staffZone(b.staffId) }, b.endsAt) && <div className="col-span-full"><dt className="text-slate-500">Therapist&apos;s time</dt><dd className="mt-1 text-slate-900">{staffWhen({ startsAt: b.startsAt, staffTimezone: staffZone(b.staffId) }, b.endsAt)}</dd></div>}
               {clientWhen(b) && <div className="col-span-full"><dt className="text-slate-500">Client&apos;s time</dt><dd className="mt-1 text-slate-900">{clientWhen(b, b.endsAt)}</dd></div>}
               <div><dt className="text-slate-500">Booked on</dt><dd className="mt-1 text-slate-900">{formatDateTime(b.createdAt)}</dd></div>
               {b.meetingUrl && (

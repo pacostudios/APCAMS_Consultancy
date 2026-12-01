@@ -146,6 +146,8 @@ export const staff = sqliteTable("staff", {
     .references(() => user.id, { onDelete: "restrict" }),
   title: text("title"), // e.g. "Clinical Psychologist"
   phone: text("phone"),
+  // IANA zone their weekly hours and days off are in ("Asia/Kolkata"). Null means business time.
+  timezone: text("timezone"),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
   ...timestamps,
 });
@@ -164,7 +166,7 @@ export const staffService = sqliteTable(
   (t) => [primaryKey({ columns: [t.staffId, t.serviceId] }), index("staff_service_service_idx").on(t.serviceId)],
 );
 
-/** A staff member's weekly working hours, in the business timezone. Several rows per day allow split shifts. */
+/** A staff member's weekly working hours, in their own time zone (staff.timezone). Several rows per day allow split shifts. */
 export const staffHours = sqliteTable(
   "staff_hours",
   {
@@ -187,7 +189,7 @@ export const staffTimeOff = sqliteTable(
     staffId: integer("staff_id")
       .notNull()
       .references(() => staff.id, { onDelete: "cascade" }),
-    date: text("date").notNull(), // "YYYY-MM-DD" in the business timezone
+    date: text("date").notNull(), // "YYYY-MM-DD" in the staff member's own time zone
     reason: text("reason"),
   },
   (t) => [uniqueIndex("staff_time_off_uq").on(t.staffId, t.date)],

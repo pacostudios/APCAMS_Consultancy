@@ -1,14 +1,18 @@
 import Link from "next/link";
 import { Video, MapPin } from "lucide-react";
-import { clientWhen, formatAUD, formatDate, formatTime, zoneLabel } from "@/lib/format";
+import { clientWhen, formatAUD, formatDate, formatTime, staffWhen, zoneLabel } from "@/lib/format";
 import type { BookingRow } from "../_lib/queries";
 import { JoinMeetingButton, PaymentBadge, StatusBadge, Table, tdClass } from "./ui";
 
-/** `portal="staff"` links into the staff portal and hides admin-only columns (payment, staff, client profile). */
-export default function BookingTable({ rows, showPayment = true, portal = "admin" }: {
+/**
+ * `portal="staff"` links into the staff portal and hides admin-only columns (payment, staff, client profile).
+ * `zone` shows times in that zone (the therapist's own) instead of business time.
+ */
+export default function BookingTable({ rows, showPayment = true, portal = "admin", zone }: {
   rows: BookingRow[];
   showPayment?: boolean;
   portal?: "admin" | "staff";
+  zone?: string;
 }) {
   const admin = portal === "admin";
   const payment = admin && showPayment;
@@ -17,12 +21,13 @@ export default function BookingTable({ rows, showPayment = true, portal = "admin
       {rows.map((b) => (
         <tr key={b.id} className="hover:bg-slate-50">
           <td className={tdClass}>
-            <div className="font-medium text-slate-900">{formatDate(b.startsAt)}</div>
+            <div className="font-medium text-slate-900">{formatDate(b.startsAt, zone)}</div>
             <div className="flex items-center gap-1 text-xs text-slate-500">
-              {formatTime(b.startsAt)} {zoneLabel()}
+              {formatTime(b.startsAt, zone)} {zoneLabel(zone)}
               {b.mode === "online" ? <Video size={12} aria-label="Online" /> : <MapPin size={12} aria-label="In person" />}
             </div>
-            {clientWhen(b) && <div className="mt-0.5 text-xs text-slate-400">Client: {clientWhen(b)}</div>}
+            {clientWhen(b, undefined, zone) && <div className="mt-0.5 text-xs text-slate-400">Client: {clientWhen(b, undefined, zone)}</div>}
+            {admin && staffWhen(b) && <div className="mt-0.5 text-xs text-slate-400">Therapist: {staffWhen(b)}</div>}
           </td>
           <td className={tdClass}>
             {admin ? (

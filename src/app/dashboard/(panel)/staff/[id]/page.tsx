@@ -5,7 +5,10 @@ import { ArrowLeft, X } from "lucide-react";
 import { db } from "@/db";
 import { auditLog, booking, service, staffHours, staffTimeOff } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin";
-import { formatDate, startOfBusinessDay, toDateKey, zoneLabel } from "@/lib/format";
+import { BUSINESS } from "@/lib/config";
+import { formatDateKey, zoneLabel } from "@/lib/format";
+import { dateKeyIn, zoneCity } from "@/lib/timezone";
+import { timeZoneOptions } from "@/lib/timezone-options";
 import { getStaff } from "@/lib/staff";
 import { ActionForm, SubmitButton } from "../../_components/ActionForm";
 import AuditList from "../../_components/AuditList";
@@ -34,7 +37,8 @@ export default async function StaffDetailPage({ params, searchParams }: {
   const member = getStaff(Number(id));
   if (!member) notFound();
 
-  const today = toDateKey(new Date());
+  const zone = member.timezone ?? BUSINESS.timezone;
+  const today = dateKeyIn(new Date(), zone);
   const services = db.select({ id: service.id, name: service.name, active: service.active }).from(service).orderBy(asc(service.sortOrder)).all();
   const hours = db
     .select({ weekday: staffHours.weekday, startTime: staffHours.startTime, endTime: staffHours.endTime })
@@ -73,12 +77,12 @@ export default async function StaffDetailPage({ params, searchParams }: {
           <Card title="Profile & services">
             <ActionForm action={updateStaffAction} className="space-y-6">
               <input type="hidden" name="id" value={member.id} />
-              <StaffFields services={services} defaults={member} />
+              <StaffFields services={services} timezones={timeZoneOptions()} businessZone={BUSINESS.timezone} defaults={member} />
               <div className="flex justify-end"><SubmitButton>Save profile</SubmitButton></div>
             </ActionForm>
           </Card>
 
-          <Card title={`Weekly hours (${zoneLabel()})`}>
+          <Card title={`Weekly hours (${zoneLabel(zone)})`}>
             <HoursEditor initial={hours} action={saveStaffHoursAction} hidden={{ staffId: String(member.id) }} submitLabel="Save weekly hours" />
           </Card>
 
@@ -88,7 +92,7 @@ export default async function StaffDetailPage({ params, searchParams }: {
         </div>
 
         <div className="space-y-6 xl:col-span-2">
-          <Card title="Days off">
+          <Card title={`Days off (${zoneCity(zone)} dates)`}>
             <ActionForm action={addStaffTimeOffAction} resetOnSuccess className="space-y-4">
               <input type="hidden" name="staffId" value={member.id} />
               <div className="grid gap-4 sm:grid-cols-2">
@@ -106,7 +110,7 @@ export default async function StaffDetailPage({ params, searchParams }: {
                 {timeOff.map((d) => (
                   <li key={d.id} className="flex items-center justify-between py-2.5">
                     <div>
-                      <p className="text-sm font-medium text-slate-900">{formatDate(startOfBusinessDay(d.date))}</p>
+                      <p className="text-sm font-medium text-slate-900">{formatDateKey(d.date)}</p>
                       {d.reason && <p className="text-xs text-slate-500">{d.reason}</p>}
                     </div>
                     <form action={removeStaffTimeOffAction}>

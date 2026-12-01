@@ -38,6 +38,7 @@ export function listBookings({ where, order = "asc", limit, offset }: {
       serviceName: service.name,
       staffId: booking.staffId,
       staffName: user.name,
+      staffTimezone: staff.timezone,
     })
     .from(booking)
     .innerJoin(client, eq(booking.clientId, client.id))

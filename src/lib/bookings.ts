@@ -7,7 +7,10 @@ import {
   type BookingMode, type BookingStatus,
 } from "@/db/schema";
 import { logAudit, type Actor } from "./audit";
-import { addDaysToKey, formatDateTime, fromBusinessTime, startOfBusinessDay, toDateKey, weekdayOfKey } from "./format";
+import { fromZonedTime } from "date-fns-tz";
+import { BUSINESS } from "./config";
+import { addDaysToKey, formatDateTime, startOfBusinessDay, toDateKey, weekdayOfKey } from "./format";
+import { dateKeyIn } from "./timezone";
 import { createZoomMeeting, deleteZoomMeeting, isZoomConfigured, rescheduleZoomMeeting } from "./zoom";
 
 export class BookingError extends Error {}
@@ -67,24 +70,36 @@ export function staffProvides(staffId: number, serviceId: number) {
   );
 }
 
-/** A staff member's working blocks on a business date, as epoch ms. Empty on business closures and their days off. */
-function workingBlocks(staffId: number, dateKey: string) {
-  if (db.select().from(blockedDate).where(eq(blockedDate.date, dateKey)).get()) return [];
-  if (db.select().from(staffTimeOff).where(and(eq(staffTimeOff.staffId, staffId), eq(staffTimeOff.date, dateKey))).get()) return [];
+/** A staff member's time zone. Older rows have none, which means business time. */
+export function staffZone(staffId: number) {
+  return db.select({ zone: staff.timezone }).from(staff).where(eq(staff.id, staffId)).get()?.zone ?? BUSINESS.timezone;
+}
+
+/** Whether the whole business is closed on a business date. */
+const isClosed = (businessDateKey: string) => Boolean(db.select().from(blockedDate).where(eq(blockedDate.date, businessDateKey)).get());
+
+/**
+ * A staff member's working blocks on one of their own local dates, as epoch ms. Hours and days off are in their
+ * own zone, so "09:00" in Kolkata is 09:00 Kolkata time whatever the business zone is.
+ */
+function workingBlocks(staffId: number, localDateKey: string, zone: string) {
+  if (db.select().from(staffTimeOff).where(and(eq(staffTimeOff.staffId, staffId), eq(staffTimeOff.date, localDateKey))).get()) return [];
   return db
     .select()
     .from(staffHours)
-    .where(and(eq(staffHours.staffId, staffId), eq(staffHours.weekday, weekdayOfKey(dateKey))))
+    .where(and(eq(staffHours.staffId, staffId), eq(staffHours.weekday, weekdayOfKey(localDateKey))))
     .all()
     .map((r) => ({
-      start: fromBusinessTime(`${dateKey}T${r.startTime}`).getTime(),
-      end: fromBusinessTime(`${dateKey}T${r.endTime}`).getTime(),
+      start: fromZonedTime(`${localDateKey}T${r.startTime}`, zone).getTime(),
+      end: fromZonedTime(`${localDateKey}T${r.endTime}`, zone).getTime(),
     }));
 }
 
-/** Whether [start, end) sits inside one of the staff member's working blocks that day. */
+/** Whether [start, end) sits inside one of the staff member's working blocks, on a day the business is open. */
 export function isWorking(staffId: number, start: Date, end: Date) {
-  return workingBlocks(staffId, toDateKey(start)).some((b) => b.start <= start.getTime() && end.getTime() <= b.end);
+  if (isClosed(toDateKey(start))) return false;
+  const zone = staffZone(staffId);
+  return workingBlocks(staffId, dateKeyIn(start, zone), zone).some((b) => b.start <= start.getTime() && end.getTime() <= b.end);
 }
 
 /**
@@ -102,24 +117,34 @@ export function getSlotStaff(
   const svc = db.select().from(service).where(eq(service.id, serviceId)).get();
   if (!svc || !svc.active) return slots;
 
+  if (isClosed(dateKey)) return slots;
+
   const staffIds = staffForService(serviceId).filter((id) => !onlyStaffId || id === onlyStaffId);
   const dayStart = startOfBusinessDay(dateKey);
   const dayEnd = startOfBusinessDay(addDaysToKey(dateKey, 1));
   const durationMs = svc.durationMins * 60_000;
+  // Bookings near either edge of the day can overlap a slot that runs past midnight.
+  const windowStart = new Date(dayStart.getTime() - 86_400_000);
+  const windowEnd = new Date(dayEnd.getTime() + 86_400_000);
 
   for (const staffId of staffIds) {
-    const blocks = workingBlocks(staffId, dateKey);
+    // The business day can span two of the staff member's own dates (e.g. a Kolkata therapist on a Perth day).
+    const zone = staffZone(staffId);
+    const blocks: { start: number; end: number }[] = [];
+    for (let key = dateKeyIn(dayStart, zone), last = dateKeyIn(new Date(dayEnd.getTime() - 1), zone); key <= last; key = addDaysToKey(key, 1)) {
+      blocks.push(...workingBlocks(staffId, key, zone));
+    }
     if (blocks.length === 0) continue;
     const taken = db
       .select({ startsAt: booking.startsAt, endsAt: booking.endsAt })
       .from(booking)
-      .where(and(eq(booking.staffId, staffId), ne(booking.status, "cancelled"), lt(booking.startsAt, dayEnd), gt(booking.endsAt, dayStart)))
+      .where(and(eq(booking.staffId, staffId), ne(booking.status, "cancelled"), lt(booking.startsAt, windowEnd), gt(booking.endsAt, windowStart)))
       .all();
 
     for (const block of blocks) {
       for (let t = block.start; t + durationMs <= block.end; t += durationMs) {
         const end = t + durationMs;
-        if (t <= now.getTime()) continue;
+        if (t <= now.getTime() || t < dayStart.getTime() || t >= dayEnd.getTime()) continue;
         if (taken.some((b) => b.startsAt.getTime() < end && b.endsAt.getTime() > t)) continue;
         slots.set(t, [...(slots.get(t) ?? []), staffId]);
       }
@@ -140,7 +165,13 @@ export function getAvailableSlots(dateKey: string, serviceId: number, now = new 
 export function pickStaff(serviceId: number, start: Date, end: Date) {
   const dayStart = startOfBusinessDay(toDateKey(start));
   const dayEnd = startOfBusinessDay(addDaysToKey(toDateKey(start), 1));
-  const free = staffForService(serviceId).filter((id) => isWorking(id, start, end) && !findOverlap(id, start, end));
+  // Prefer whoever actually offers this start time as one of their slots. Staff whose hours merely cover it
+  // (e.g. a 9:00 grid when the slot is 9:30, or another time zone's half-hour grid) would have their own
+  // slots on either side blocked. Fall back to anyone free for times outside every grid (admin bookings).
+  const offered = getSlotStaff(toDateKey(start), serviceId, { now: new Date(start.getTime() - 1) }).get(start.getTime()) ?? [];
+  const free = offered.length
+    ? offered
+    : staffForService(serviceId).filter((id) => isWorking(id, start, end) && !findOverlap(id, start, end));
   if (free.length === 0) return null;
 
   const load = (staffId: number) =>
