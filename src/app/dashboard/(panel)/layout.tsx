@@ -3,7 +3,7 @@ import { requireAdmin } from "@/lib/admin";
 import Sidebar from "./_components/Sidebar";
 
 export const metadata: Metadata = {
-  title: "Admin · Alchemetanoia",
+  title: "Admin",
   robots: { index: false, follow: false },
 };
 

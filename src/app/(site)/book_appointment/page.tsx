@@ -7,9 +7,14 @@ import { timeIn } from "@/lib/timezone";
 import { isStripeConfigured } from "@/lib/payments";
 import { getUser } from "@/lib/user";
 import BookingForm from "./BookingForm";
+import { pageMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Book a session · Alchemetanoia" };
+export const metadata = pageMetadata({
+  title: "Book a Session",
+  description: "Book an online psychotherapy, counselling or mediation session with AlcheMetanoia. See available times in your own time zone and pay securely.",
+  path: "/book_appointment",
+});
 
 export default async function BookAppointmentPage({ searchParams }: { searchParams: Promise<{ service?: string; payment?: string }> }) {
   const { service: initialSlug, payment } = await searchParams;
