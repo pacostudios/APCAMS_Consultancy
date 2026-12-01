@@ -10,12 +10,13 @@ import { timeIn } from "@/lib/timezone";
 import { requireUser } from "@/lib/user";
 import { cancelMyBookingAction, resumePaymentAction } from "./actions";
 import SignOutButton from "./SignOutButton";
+import { privatePage } from "@/lib/seo";
 import { getT } from "@/i18n/server";
 import { fmt, rich } from "@/i18n/format";
 import type { Dictionary } from "@/i18n/dictionaries";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "My account · Alchemetanoia" };
+export const metadata = privatePage("My account");
 
 const STATUS_STYLES: Record<BookingStatus, string> = {
   pending: "bg-amber-50 text-amber-700",
