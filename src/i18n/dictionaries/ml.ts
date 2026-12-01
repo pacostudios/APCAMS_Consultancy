@@ -32,6 +32,7 @@ export const ml: Dictionary = {
     services: "സേവനങ്ങൾ",
     contact: "ബന്ധപ്പെടാൻ",
     location: "ഷെല്ലി, വെസ്റ്റേൺ ഓസ്ട്രേലിയ",
+    credit: "രൂപകൽപ്പനയും നിർമ്മാണവും: {studio}",
     rights: "© 2026 Alchemetanoia. എല്ലാ അവകാശങ്ങളും നിക്ഷിപ്തം.",
     privacy: "സ്വകാര്യതാ നയം",
     terms: "സേവന നിബന്ധനകൾ",
