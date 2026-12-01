@@ -2,7 +2,9 @@ import { and, asc, eq, gte, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { blockedDate, service, staffHours, staffService, staffTimeOff } from "@/db/schema";
 import { requireStaff } from "@/lib/admin";
-import { formatDate, startOfBusinessDay, toDateKey, zoneLabel } from "@/lib/format";
+import { BUSINESS } from "@/lib/config";
+import { formatDateKey, toDateKey, zoneLabel } from "@/lib/format";
+import { dateKeyIn } from "@/lib/timezone";
 import { Card, EmptyState, PageHeader } from "@/app/dashboard/(panel)/_components/ui";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +17,9 @@ const DAYS = [
 
 export default async function StaffSchedulePage() {
   const { staff: me } = await requireStaff();
-  const today = toDateKey(new Date());
+  // Hours and days off are in the therapist's zone; business closures are business dates.
+  const zone = me.timezone ?? BUSINESS.timezone;
+  const today = dateKeyIn(new Date(), zone);
 
   const hours = db.select().from(staffHours).where(eq(staffHours.staffId, me.id)).orderBy(asc(staffHours.startTime)).all();
   const daysOff = db
@@ -23,8 +27,8 @@ export default async function StaffSchedulePage() {
     .from(staffTimeOff)
     .where(and(eq(staffTimeOff.staffId, me.id), gte(staffTimeOff.date, today)))
     .all();
-  const closed = db.select({ date: blockedDate.date, reason: blockedDate.reason }).from(blockedDate).where(gte(blockedDate.date, today)).all();
-  const away = [...daysOff.map((d) => ({ ...d, kind: "Day off" })), ...closed.map((d) => ({ ...d, kind: "Business closed" }))]
+  const closed = db.select({ date: blockedDate.date, reason: blockedDate.reason }).from(blockedDate).where(gte(blockedDate.date, toDateKey(new Date()))).all();
+  const away = [...daysOff.map((d) => ({ ...d, kind: "Day off" })), ...closed.map((d) => ({ ...d, kind: zone === BUSINESS.timezone ? "Business closed" : `Business closed (${zoneLabel()} date)` }))]
     .sort((a, b) => a.date.localeCompare(b.date));
   const serviceIds = db.select({ id: staffService.serviceId }).from(staffService).where(eq(staffService.staffId, me.id)).all().map((r) => r.id);
   const services = serviceIds.length
@@ -33,7 +37,7 @@ export default async function StaffSchedulePage() {
 
   return (
     <>
-      <PageHeader title="My hours" description={`When clients can book you, in ${zoneLabel()}. Ask the admin to change your hours, days off or services.`} />
+      <PageHeader title="My hours" description={`When clients can book you, in ${zoneLabel(zone)}. Ask the admin to change your hours, days off or services.`} />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
         <Card title="Weekly hours" className="xl:col-span-3">
           <ul className="divide-y divide-slate-100">
@@ -63,7 +67,7 @@ export default async function StaffSchedulePage() {
               <ul className="divide-y divide-slate-100">
                 {away.map((d) => (
                   <li key={`${d.kind}-${d.date}`} className="py-2.5">
-                    <p className="text-sm font-medium text-slate-900">{formatDate(startOfBusinessDay(d.date))}</p>
+                    <p className="text-sm font-medium text-slate-900">{formatDateKey(d.date)}</p>
                     <p className="text-xs text-slate-500">{d.kind}{d.reason ? ` · ${d.reason}` : ""}</p>
                   </li>
                 ))}

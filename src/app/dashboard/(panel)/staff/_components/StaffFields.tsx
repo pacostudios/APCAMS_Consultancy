@@ -1,10 +1,14 @@
 import { Field, inputClass } from "../../_components/ui";
+import type { ZoneOption } from "@/lib/timezone-options";
+import TimezoneSelect from "./TimezoneSelect";
 
-type Defaults = { name?: string; email?: string; title?: string | null; phone?: string | null; serviceIds?: number[]; active?: boolean };
+type Defaults = { name?: string; email?: string; title?: string | null; phone?: string | null; timezone?: string | null; serviceIds?: number[]; active?: boolean };
 
 /** Profile fields shared by the add and edit staff forms. `withPassword` shows the initial password (add form only). */
-export default function StaffFields({ services, defaults = {}, withPassword = false }: {
+export default function StaffFields({ services, timezones, businessZone, defaults = {}, withPassword = false }: {
   services: { id: number; name: string; active: boolean }[];
+  timezones: ZoneOption[];
+  businessZone: string;
   defaults?: Defaults;
   withPassword?: boolean;
 }) {
@@ -23,6 +27,10 @@ export default function StaffFields({ services, defaults = {}, withPassword = fa
         <Field label="Phone (optional)" htmlFor="phone">
           <input id="phone" name="phone" type="tel" defaultValue={defaults.phone ?? ""} placeholder="04xx xxx xxx" className={inputClass} />
         </Field>
+        <div className="sm:col-span-2">
+          {/* Adding someone: suggest this browser's zone. Editing: their saved zone (business time for older records). */}
+          <TimezoneSelect options={timezones} initial={withPassword ? null : (defaults.timezone ?? businessZone)} fallback={businessZone} />
+        </div>
         {withPassword && (
           <Field label="Password" htmlFor="password" hint="At least 8 characters. Hand it to them; you can set a new one later.">
             <input id="password" name="password" type="text" required minLength={8} autoComplete="new-password" className={inputClass} />

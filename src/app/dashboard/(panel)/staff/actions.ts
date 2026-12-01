@@ -8,7 +8,9 @@ import { db } from "@/db";
 import { service, staff, staffHours, staffService, staffTimeOff, user } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin";
 import { actorFrom, logAudit } from "@/lib/audit";
+import { BUSINESS } from "@/lib/config";
 import { parseHoursForm } from "@/lib/hours";
+import { normalizeZone, zoneCity } from "@/lib/timezone";
 import { StaffError, createStaffAccount, getStaff, revokeStaffSessions, setStaffPassword } from "@/lib/staff";
 import type { ActionResult } from "../_components/ActionForm";
 
@@ -20,6 +22,7 @@ const profileSchema = z.object({
   email: z.email("Enter a valid email.").transform((v) => v.trim().toLowerCase()),
   title: optional,
   phone: optional,
+  timezone: z.string().transform((v, ctx) => normalizeZone(v) ?? (ctx.addIssue({ code: "custom", message: "Choose a time zone." }), z.NEVER)),
 });
 
 /** Checked service boxes, keeping only ids that exist. */
@@ -72,6 +75,7 @@ export async function updateStaffAction(_: ActionResult, formData: FormData): Pr
     d.email !== current.email && "email",
     d.title !== current.title && "title",
     d.phone !== current.phone && "phone",
+    d.timezone !== (current.timezone ?? BUSINESS.timezone) && `time zone (${zoneCity(d.timezone)})`,
     active !== current.active && (active ? "reactivated" : "deactivated"),
     [...serviceIds].sort().join() !== [...current.serviceIds].sort().join() && "services",
   ].filter((c): c is string => Boolean(c));
@@ -79,7 +83,7 @@ export async function updateStaffAction(_: ActionResult, formData: FormData): Pr
 
   db.transaction((tx) => {
     tx.update(user).set({ name: d.name, email: d.email }).where(eq(user.id, current.userId)).run();
-    tx.update(staff).set({ title: d.title, phone: d.phone, active }).where(eq(staff.id, id)).run();
+    tx.update(staff).set({ title: d.title, phone: d.phone, timezone: d.timezone, active }).where(eq(staff.id, id)).run();
     tx.delete(staffService).where(eq(staffService.staffId, id)).run();
     if (serviceIds.length) tx.insert(staffService).values(serviceIds.map((serviceId) => ({ staffId: id, serviceId }))).run();
     logAudit({
@@ -92,7 +96,10 @@ export async function updateStaffAction(_: ActionResult, formData: FormData): Pr
   });
   if (!active && current.active) revokeStaffSessions(current.userId);
   refresh(id);
-  return { success: active || !current.active ? "Saved." : "Saved. They've been signed out and get no new bookings; reassign their upcoming ones." };
+  const moved = d.timezone !== (current.timezone ?? BUSINESS.timezone)
+    ? ` Their weekly hours and days off now count as ${zoneCity(d.timezone)} time; booked sessions keep their time.`
+    : "";
+  return { success: (active || !current.active ? "Saved." : "Saved. They've been signed out and get no new bookings; reassign their upcoming ones.") + moved };
 }
 
 export async function resetStaffPasswordAction(_: ActionResult, formData: FormData): Promise<ActionResult> {

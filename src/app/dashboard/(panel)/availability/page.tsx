@@ -23,7 +23,7 @@ export default async function AvailabilityPage() {
     <>
       <PageHeader
         title="Availability"
-        description={`Business-wide settings. Each staff member has their own weekly hours on their staff page. All times are ${zoneLabel()}.`}
+        description={`Business-wide settings. These defaults are in ${zoneLabel()}. Each staff member's own hours, on their staff page, are in their own time zone.`}
       />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
         <Card title="Default weekly hours (pre-filled for new staff)" className="xl:col-span-3">

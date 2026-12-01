@@ -40,7 +40,7 @@ export function deviceZone(): string | null {
 export const zoneCity = (zone: string) => zone.split("/").at(-1)!.replace(/_/g, " ");
 
 /** Offset at that moment, e.g. "GMT+5:30". */
-const zoneOffset = (d: Date, zone: string) =>
+export const zoneOffset = (d: Date, zone: string) =>
   new Intl.DateTimeFormat("en-AU", { timeZone: zone, timeZoneName: "shortOffset" }).formatToParts(d).find((p) => p.type === "timeZoneName")?.value ?? "";
 
 /** "Kolkata, GMT+5:30". City plus offset, because short names like IST mean several different zones. */

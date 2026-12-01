@@ -5,16 +5,16 @@ import { hashPassword } from "better-auth/crypto";
 import { db } from "@/db";
 import { account, availability, booking, client, service, session, staff, staffHours, staffService, user } from "@/db/schema";
 import { logAudit, type Actor } from "./audit";
-import { siteUrl } from "./config";
+import { BUSINESS, siteUrl } from "./config";
 import { sendEmail, simpleEmail } from "./email";
-import { businessWhen, clientWhen, formatWeekdayDate } from "./format";
+import { clientWhen, formatWeekdayDate, whenIn } from "./format";
 
 export class StaffError extends Error {}
 
 /** Every staff member with their user details and the ids of the services they provide. */
 export function listStaff({ activeOnly = false } = {}) {
   const rows = db
-    .select({ id: staff.id, userId: staff.userId, title: staff.title, phone: staff.phone, active: staff.active, name: user.name, email: user.email })
+    .select({ id: staff.id, userId: staff.userId, title: staff.title, phone: staff.phone, timezone: staff.timezone, active: staff.active, name: user.name, email: user.email })
     .from(staff)
     .innerJoin(user, eq(user.id, staff.userId))
     .where(activeOnly ? eq(staff.active, true) : undefined)
@@ -40,6 +40,8 @@ export async function createStaffAccount(input: {
   password: string;
   title: string | null;
   phone: string | null;
+  /** IANA zone their hours are in, already validated. */
+  timezone: string;
   serviceIds: number[];
   actor: Actor;
 }) {
@@ -52,7 +54,7 @@ export async function createStaffAccount(input: {
     // The admin vouches for the email, so staff can sign in straight away without a confirmation link.
     tx.insert(user).values({ id: userId, name: input.name, email, emailVerified: true, role: "staff" }).run();
     tx.insert(account).values({ id: randomUUID(), accountId: userId, providerId: "credential", userId, password: hash }).run();
-    const created = tx.insert(staff).values({ userId, title: input.title, phone: input.phone }).returning().get();
+    const created = tx.insert(staff).values({ userId, title: input.title, phone: input.phone, timezone: input.timezone }).returning().get();
 
     if (input.serviceIds.length) {
       tx.insert(staffService).values(input.serviceIds.map((serviceId) => ({ staffId: created.id, serviceId }))).run();
@@ -119,7 +121,7 @@ export async function notifyStaff(bookingId: number, kind: NoticeKind, staffId?:
     const to = staffId ?? row?.b.staffId;
     if (!row || !to) return;
     const member = db
-      .select({ email: user.email, name: user.name })
+      .select({ email: user.email, name: user.name, timezone: staff.timezone })
       .from(staff)
       .innerJoin(user, eq(user.id, staff.userId))
       .where(and(eq(staff.id, to), eq(staff.active, true)))
@@ -128,7 +130,9 @@ export async function notifyStaff(bookingId: number, kind: NoticeKind, staffId?:
 
     const { b } = row;
     const n = NOTICE[kind];
-    const theirs = clientWhen(b);
+    // In the therapist's own time, with the client's beside it when it differs.
+    const zone = member.timezone ?? BUSINESS.timezone;
+    const theirs = clientWhen(b, undefined, zone);
     const base = siteUrl();
     const { html, text } = simpleEmail({
       heading: n.heading,
@@ -136,7 +140,7 @@ export async function notifyStaff(bookingId: number, kind: NoticeKind, staffId?:
       details: [
         { label: "Session", value: row.serviceName },
         { label: "Client", value: row.clientName },
-        { label: "When", value: businessWhen(b.startsAt) },
+        { label: "When", value: whenIn(b.startsAt, zone) },
         ...(theirs ? [{ label: "Client's time", value: theirs }] : []),
         { label: "Mode", value: b.mode === "online" ? "Online" : "In person" },
         { label: "Reference", value: b.reference },
@@ -144,7 +148,7 @@ export async function notifyStaff(bookingId: number, kind: NoticeKind, staffId?:
       cta: "Open in staff portal",
       url: `${base}/staff/bookings/${b.id}`,
     });
-    await sendEmail({ to: member.email, subject: `${n.subject}: ${row.serviceName}, ${formatWeekdayDate(b.startsAt)}`, html, text });
+    await sendEmail({ to: member.email, subject: `${n.subject}: ${row.serviceName}, ${formatWeekdayDate(b.startsAt, zone)}`, html, text });
   } catch (e) {
     console.error(`[staff] Could not email staff about booking ${bookingId}:`, e);
   }

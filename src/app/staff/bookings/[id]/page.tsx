@@ -6,7 +6,9 @@ import { db } from "@/db";
 import { auditLog, booking, client, service } from "@/db/schema";
 import { requireStaff } from "@/lib/admin";
 import { releaseExpiredHolds } from "@/lib/bookings";
-import { clientWhen, formatDateTime, formatTime, formatWeekdayDate, toLocalInput, zoneLabel } from "@/lib/format";
+import { BUSINESS } from "@/lib/config";
+import { clientWhen, formatDateTime, formatTime, formatWeekdayDate, zoneLabel } from "@/lib/format";
+import { localIn } from "@/lib/timezone";
 import { ActionForm, SubmitButton } from "@/app/dashboard/(panel)/_components/ActionForm";
 import AuditList from "@/app/dashboard/(panel)/_components/AuditList";
 import { Card, Field, JoinMeetingButton, PageHeader, StatusBadge } from "@/app/dashboard/(panel)/_components/ui";
@@ -31,6 +33,7 @@ export default async function StaffBookingPage({ params }: { params: Promise<{ i
   if (!row) notFound();
   const { booking: b, client: c, service: s } = row;
 
+  const zone = me.timezone ?? BUSINESS.timezone;
   const isActive = b.status === "pending" || b.status === "confirmed";
   const started = b.startsAt <= new Date();
   const history = listAudit({ where: eq(auditLog.bookingId, b.id), limit: 100 });
@@ -42,7 +45,7 @@ export default async function StaffBookingPage({ params }: { params: Promise<{ i
       </Link>
       <PageHeader
         title={`${s.name} with ${c.name}`}
-        description={`${b.reference} · ${formatWeekdayDate(b.startsAt)}, ${formatTime(b.startsAt)}–${formatTime(b.endsAt)} ${zoneLabel()}`}
+        description={`${b.reference} · ${formatWeekdayDate(b.startsAt, zone)}, ${formatTime(b.startsAt, zone)}–${formatTime(b.endsAt, zone)} ${zoneLabel(zone)}`}
         actions={<JoinMeetingButton booking={b} />}
       />
 
@@ -57,8 +60,8 @@ export default async function StaffBookingPage({ params }: { params: Promise<{ i
                 </dd>
               </div>
               <div><dt className="text-slate-500">Duration</dt><dd className="mt-1 text-slate-900">{Math.round((b.endsAt.getTime() - b.startsAt.getTime()) / 60000)} min</dd></div>
-              {clientWhen(b) && <div className="col-span-full"><dt className="text-slate-500">Client&apos;s time</dt><dd className="mt-1 text-slate-900">{clientWhen(b, b.endsAt)}</dd></div>}
-              <div><dt className="text-slate-500">Booked on</dt><dd className="mt-1 text-slate-900">{formatDateTime(b.createdAt)}</dd></div>
+              {clientWhen(b, undefined, zone) && <div className="col-span-full"><dt className="text-slate-500">Client&apos;s time</dt><dd className="mt-1 text-slate-900">{clientWhen(b, b.endsAt, zone)}</dd></div>}
+              <div><dt className="text-slate-500">Booked on</dt><dd className="mt-1 text-slate-900">{formatDateTime(b.createdAt, zone)}</dd></div>
               {b.meetingUrl && (
                 <div className="col-span-full"><dt className="text-slate-500">Meeting link</dt>
                   <dd className="mt-1 truncate"><a href={b.meetingUrl} target="_blank" rel="noreferrer" className="text-[#2B6F6F] hover:underline">{b.meetingUrl}</a></dd>
@@ -66,7 +69,7 @@ export default async function StaffBookingPage({ params }: { params: Promise<{ i
               )}
               {b.status === "pending" && b.holdExpiresAt && b.paymentStatus === "unpaid" && (
                 <div className="col-span-full rounded-lg bg-amber-50 px-3 py-2 text-amber-800">
-                  The client hasn&apos;t paid yet. The slot is released at {formatTime(b.holdExpiresAt)} if they don&apos;t.
+                  The client hasn&apos;t paid yet. The slot is released at {formatTime(b.holdExpiresAt, zone)} if they don&apos;t.
                 </div>
               )}
               {b.clientNotes && (
@@ -109,7 +112,7 @@ export default async function StaffBookingPage({ params }: { params: Promise<{ i
               <ActionForm action={staffRescheduleAction} className="space-y-4">
                 <input type="hidden" name="id" value={b.id} />
                 <Field label="New date & time" htmlFor="startsAt" hint="Suggested times come from your working hours. The time must not clash with your other sessions.">
-                  <SlotPicker serviceId={String(s.id)} staffId={String(me.id)} defaultValue={toLocalInput(b.startsAt)} />
+                  <SlotPicker serviceId={String(s.id)} staffId={String(me.id)} defaultValue={localIn(b.startsAt, zone)} zone={zone} />
                 </Field>
                 <div className="flex justify-end"><SubmitButton variant="secondary">Reschedule</SubmitButton></div>
               </ActionForm>

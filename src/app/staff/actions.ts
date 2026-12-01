@@ -8,7 +8,8 @@ import { booking } from "@/db/schema";
 import { requireStaff } from "@/lib/admin";
 import { actorFrom } from "@/lib/audit";
 import { afterStatusChange, rescheduleBooking, setBookingStatus, syncZoomMeeting } from "@/lib/bookings";
-import { fromBusinessTime } from "@/lib/format";
+import { fromZonedTime } from "date-fns-tz";
+import { BUSINESS } from "@/lib/config";
 import type { ActionResult } from "@/app/dashboard/(panel)/_components/ActionForm";
 
 /** The signed-in staff member and one of their own bookings (never someone else's). */
@@ -51,7 +52,8 @@ export async function staffRescheduleAction(_: ActionResult, formData: FormData)
   if (!b) return { error: "Booking not found." };
   if (b.status !== "pending" && b.status !== "confirmed") return { error: "Only active bookings can be rescheduled." };
 
-  const startsAt = fromBusinessTime(parsed.data.startsAt);
+  // The picker shows the therapist's own time.
+  const startsAt = fromZonedTime(parsed.data.startsAt, me.staff.timezone ?? BUSINESS.timezone);
   if (startsAt <= new Date()) return { error: "Choose a time in the future." };
   const result = rescheduleBooking({ id: b.id, startsAt, actor: actorFrom(me.user) });
   if ("error" in result) return { error: result.error };

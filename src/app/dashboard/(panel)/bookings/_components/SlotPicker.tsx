@@ -11,12 +11,14 @@ type Slot = { local: string; label: string };
  * chosen, but the admin can still type any time (e.g. to fit someone in after hours).
  * Submits a single "YYYY-MM-DDTHH:mm" business-time value under `name`.
  */
-export default function SlotPicker({ serviceId, staffId = "", defaultValue = "", name = "startsAt" }: {
+export default function SlotPicker({ serviceId, staffId = "", defaultValue = "", name = "startsAt", zone }: {
   serviceId: string;
   /** Suggest only this staff member's free times. Empty: any staff member who provides the service. */
   staffId?: string;
   defaultValue?: string;
   name?: string;
+  /** Show days and times in this zone (the therapist's own) instead of business time. */
+  zone?: string;
 }) {
   const [date, setDate] = useState(defaultValue.slice(0, 10));
   const [time, setTime] = useState(defaultValue.slice(11, 16));
@@ -25,14 +27,14 @@ export default function SlotPicker({ serviceId, staffId = "", defaultValue = "",
   useEffect(() => {
     if (!serviceId || date.length !== 10) return setSlots(null);
     let cancelled = false;
-    fetch(`/api/slots?date=${date}&service=${serviceId}${staffId ? `&staff=${staffId}` : ""}`)
+    fetch(`/api/slots?date=${date}&service=${serviceId}${staffId ? `&staff=${staffId}` : ""}${zone ? `&tz=${encodeURIComponent(zone)}` : ""}`)
       .then((r) => r.json())
       .then((data) => !cancelled && setSlots(data.slots ?? []))
       .catch(() => !cancelled && setSlots(null));
     return () => {
       cancelled = true;
     };
-  }, [date, serviceId, staffId]);
+  }, [date, serviceId, staffId, zone]);
 
   return (
     <div className="space-y-2">
