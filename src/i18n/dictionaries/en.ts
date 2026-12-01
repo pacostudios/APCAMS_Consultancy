@@ -34,6 +34,7 @@ export const en = {
     services: "Services",
     contact: "Contact",
     location: "Shelley, Western Australia",
+    credit: "Designed & created by {studio}",
     rights: "© 2026 Alchemetanoia. All rights reserved.",
     privacy: "Privacy Policy",
     terms: "Terms of Service",

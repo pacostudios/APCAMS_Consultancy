@@ -32,6 +32,7 @@ export const hi: Dictionary = {
     services: "सेवाएँ",
     contact: "संपर्क",
     location: "शेली, वेस्टर्न ऑस्ट्रेलिया",
+    credit: "डिज़ाइन और निर्माण: {studio}",
     rights: "© 2026 Alchemetanoia. सर्वाधिकार सुरक्षित।",
     privacy: "गोपनीयता नीति",
     terms: "सेवा की शर्तें",

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useI18n } from "@/i18n/LanguageProvider";
+import { rich } from "@/i18n/format";
 
 export default function V2Footer() {
   const { t } = useI18n();
@@ -63,6 +64,10 @@ export default function V2Footer() {
             <li className="hover:text-teal-400 transition-colors">0490 2082731</li>
             <li className="text-slate-500">{t.footer.location}</li>
           </ul>
+          {/* Studio credit: deliberately quiet. */}
+          <p className="mt-8 pt-6 border-t border-slate-800 text-[11px] tracking-wide text-slate-500">
+            {rich(t.footer.credit, { studio: <span lang="en" className="font-semibold text-slate-400">PACO Studios</span> })}
+          </p>
         </div>
       </div>
       
